@@ -1,0 +1,6 @@
+# PHANTOM MULTI-CAM BACKEND — Requirements
+# Install with: pip install -r requirements.txt
+
+opencv-python>=4.8.0
+flask>=3.0.0
+flask-cors>=4.0.0

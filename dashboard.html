@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PHANTOM · MULTI-CAM OPS</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:       #040810;
+    --panel:    #080f1a;
+    --border:   #1a2840;
+    --accent:   #1e6fa8;
+    --dim:      #0e1f33;
+    --text:     #8aadc4;
+    --bright:   #c8dff0;
+    --front-c:  #00cfff;
+    --back-c:   #00e690;
+    --left-c:   #ff9b2e;
+    --right-c:  #ff3a5c;
+    --danger:   #ff1744;
+    --mono:     'Share Tech Mono', monospace;
+    --hud:      'Orbitron', monospace;
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* scanline overlay */
+  body::before {
+    content:'';
+    position:fixed; inset:0; pointer-events:none; z-index:9999;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.07) 2px,
+      rgba(0,0,0,0.07) 4px
+    );
+  }
+
+  /* grid bg */
+  body::after {
+    content:'';
+    position:fixed; inset:0; pointer-events:none; z-index:0;
+    background-image:
+      linear-gradient(rgba(30,111,168,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(30,111,168,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    position:relative; z-index:10;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #050d18 0%, #070e1c 60%, #050d18 100%);
+  }
+  .logo {
+    font-family: var(--hud);
+    font-size: 18px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    color: var(--bright);
+    text-shadow: 0 0 18px rgba(0,207,255,0.3);
+    display:flex; align-items:center; gap:12px;
+  }
+  .logo-mark {
+    width:32px; height:32px;
+    border:2px solid var(--front-c);
+    transform:rotate(45deg);
+    position:relative;
+    box-shadow: 0 0 12px rgba(0,207,255,0.4), inset 0 0 8px rgba(0,207,255,0.1);
+  }
+  .logo-mark::after {
+    content:'';
+    position:absolute; inset:4px;
+    background: var(--front-c);
+    opacity:0.3;
+  }
+  .header-center {
+    font-family: var(--hud);
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: var(--text);
+    text-align:center;
+  }
+  .header-right {
+    display:flex; align-items:center; gap:20px;
+  }
+  .time-display {
+    font-family: var(--hud);
+    font-size:13px;
+    color: var(--bright);
+    letter-spacing:2px;
+  }
+  .rec-dot {
+    width:8px; height:8px;
+    background: var(--danger);
+    border-radius:50%;
+    box-shadow: 0 0 8px var(--danger);
+    animation: blink 1.2s ease-in-out infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+
+  /* ── MAIN LAYOUT ── */
+  .layout {
+    position:relative; z-index:10;
+    display:grid;
+    grid-template-columns: 220px 1fr 200px;
+    grid-template-rows: 1fr;
+    height: calc(100vh - 58px);
+    gap: 0;
+  }
+
+  /* ── SIDE PANELS ── */
+  .side-panel {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px;
+    display:flex; flex-direction:column; gap:12px;
+    overflow-y: auto;
+  }
+  .side-panel.right {
+    border-left: 1px solid var(--border);
+    border-right: none;
+  }
+  .panel-title {
+    font-family: var(--hud);
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 4px;
+  }
+
+  /* ── CAM STATUS CARD ── */
+  .cam-card {
+    background: var(--dim);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 12px;
+    position:relative;
+    overflow:hidden;
+    transition: border-color 0.3s;
+  }
+  .cam-card::before {
+    content:'';
+    position:absolute; top:0; left:0; right:0;
+    height:2px;
+    background: var(--c);
+    box-shadow: 0 0 8px var(--c);
+  }
+  .cam-card[data-cam="front"] { --c: var(--front-c); }
+  .cam-card[data-cam="back"]  { --c: var(--back-c);  }
+  .cam-card[data-cam="left"]  { --c: var(--left-c);  }
+  .cam-card[data-cam="right"] { --c: var(--right-c); }
+  .cam-card.alive { border-color: color-mix(in srgb, var(--c) 40%, var(--border)); }
+  .cam-card.dead  { border-color: rgba(255,23,68,0.3); }
+
+  .cam-name {
+    font-family: var(--hud);
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: var(--c);
+    margin-bottom: 8px;
+  }
+  .cam-stat { display:flex; justify-content:space-between; font-size:11px; margin:3px 0; }
+  .cam-stat .lbl { color: var(--text); }
+  .cam-stat .val { color: var(--bright); font-weight:600; }
+  .status-dot {
+    display:inline-block;
+    width:6px; height:6px;
+    border-radius:50%;
+    background: var(--danger);
+    box-shadow: 0 0 5px var(--danger);
+    margin-right:5px;
+    transition: background 0.5s, box-shadow 0.5s;
+  }
+  .status-dot.alive {
+    background: #00ff88;
+    box-shadow: 0 0 5px #00ff88;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+  .fps-bar { margin-top:8px; height:3px; background:rgba(255,255,255,0.05); border-radius:2px; }
+  .fps-bar-fill {
+    height:100%; background: var(--c);
+    border-radius:2px; width:0%;
+    transition: width 1s ease;
+    box-shadow: 0 0 4px var(--c);
+  }
+
+  /* ── IP CONFIG ── */
+  .ip-input-group { margin-top:6px; }
+  .ip-input-group label { font-size:10px; color:var(--text); display:block; margin-bottom:3px; }
+  .ip-input-group input {
+    width:100%;
+    background: rgba(30,111,168,0.1);
+    border:1px solid var(--border);
+    color: var(--bright);
+    font-family: var(--mono);
+    font-size:11px;
+    padding:5px 8px;
+    border-radius:3px;
+    outline:none;
+    transition: border-color 0.2s;
+  }
+  .ip-input-group input:focus { border-color: var(--accent); }
+  .ip-btn {
+    margin-top:5px; width:100%;
+    background: transparent;
+    border:1px solid var(--accent);
+    color: var(--front-c);
+    font-family: var(--hud);
+    font-size:9px; letter-spacing:2px;
+    padding:5px;
+    cursor:pointer; border-radius:2px;
+    transition: all 0.2s;
+  }
+  .ip-btn:hover { background: rgba(30,111,168,0.2); box-shadow: 0 0 8px rgba(0,207,255,0.2); }
+
+  /* ── CAMERA GRID ── */
+  .cam-grid {
+    display:grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 2px;
+    background: #020509;
+    position:relative;
+  }
+
+  .cam-cell {
+    position:relative;
+    background: #050c14;
+    overflow:hidden;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .cam-cell img {
+    width:100%; height:100%;
+    object-fit:cover;
+    display:block;
+  }
+
+  /* HUD overlay per cell */
+  .cam-hud {
+    position:absolute; inset:0; pointer-events:none;
+  }
+  /* corner brackets */
+  .cam-hud::before, .cam-hud::after {
+    content:'';
+    position:absolute;
+    width:20px; height:20px;
+    border-color: var(--cc);
+    border-style:solid;
+    opacity:0.7;
+  }
+  .cam-hud::before { top:8px; left:8px; border-width:2px 0 0 2px; }
+  .cam-hud::after  { bottom:8px; right:8px; border-width:0 2px 2px 0; }
+
+  .cam-label {
+    position:absolute; top:10px; left:28px;
+    font-family: var(--hud);
+    font-size:9px; letter-spacing:2px;
+    color: var(--cc);
+    text-shadow: 0 0 8px var(--cc);
+  }
+  .cam-fps-badge {
+    position:absolute; top:10px; right:28px;
+    font-size:10px; color: var(--cc);
+    background: rgba(0,0,0,0.6);
+    padding:2px 6px; border:1px solid rgba(255,255,255,0.1);
+    border-radius:2px;
+    font-family: var(--mono);
+  }
+  .cam-offline-overlay {
+    position:absolute; inset:0;
+    background: rgba(4,8,16,0.85);
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    gap:8px;
+  }
+  .cam-offline-overlay .off-icon {
+    width:40px; height:40px;
+    border:2px solid rgba(255,23,68,0.4);
+    border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px;
+  }
+  .cam-offline-overlay .off-text {
+    font-family: var(--hud); font-size:9px; letter-spacing:3px;
+    color:rgba(255,23,68,0.6);
+  }
+  .connecting-anim {
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .ring {
+    width:50px; height:50px;
+    border:2px solid transparent;
+    border-top-color: var(--cc);
+    border-radius:50%;
+    animation: spin 1s linear infinite;
+    box-shadow: 0 0 10px var(--cc);
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* cell color vars */
+  .cam-cell[data-cam="front"] { --cc: var(--front-c); }
+  .cam-cell[data-cam="back"]  { --cc: var(--back-c);  }
+  .cam-cell[data-cam="left"]  { --cc: var(--left-c);  }
+  .cam-cell[data-cam="right"] { --cc: var(--right-c); }
+
+  /* crosshair at grid center */
+  .cam-grid::after {
+    content:'';
+    position:absolute;
+    top:50%; left:50%;
+    transform:translate(-50%,-50%);
+    width:30px; height:30px;
+    border:1px solid rgba(30,111,168,0.4);
+    border-radius:50%;
+    pointer-events:none;
+    z-index:5;
+    box-shadow: 0 0 10px rgba(30,111,168,0.2);
+  }
+
+  /* ── RIGHT PANEL ── */
+  .sys-metric {
+    background: var(--dim);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:10px 12px;
+  }
+  .metric-label { font-size:9px; letter-spacing:2px; color:var(--text); margin-bottom:6px; font-family:var(--hud); }
+  .metric-val { font-family:var(--hud); font-size:18px; color:var(--bright); font-weight:700; }
+  .metric-sub { font-size:10px; color:var(--text); margin-top:2px; }
+
+  .log-panel {
+    flex:1;
+    background: var(--dim);
+    border:1px solid var(--border);
+    border-radius:4px;
+    padding:10px;
+    overflow-y:auto;
+    font-size:10px;
+    line-height:1.7;
+  }
+  .log-entry { color:var(--text); }
+  .log-entry .ts { color:rgba(138,173,196,0.4); margin-right:6px; }
+  .log-entry.ok  .ev { color: var(--back-c); }
+  .log-entry.err .ev { color: var(--danger); }
+  .log-entry.info .ev { color: var(--front-c); }
+
+  /* ── BOTTOM BAR ── */
+  .bottom-bar {
+    position:fixed; bottom:0; left:0; right:0;
+    z-index:20;
+    background: var(--panel);
+    border-top:1px solid var(--border);
+    padding:6px 24px;
+    display:flex; align-items:center; gap:24px;
+    font-size:10px; letter-spacing:1px;
+  }
+  .bottom-item { display:flex; align-items:center; gap:6px; }
+  .bottom-item .bi-dot {
+    width:5px; height:5px; border-radius:50%;
+    background: var(--accent);
+  }
+
+  /* responsive */
+  @media(max-width:900px) {
+    .layout { grid-template-columns:1fr; }
+    .side-panel { display:none; }
+    .cam-grid { grid-template-columns:1fr 1fr; grid-template-rows:1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-mark"></div>
+    PHANTOM · OPS
+  </div>
+  <div class="header-center">
+    MULTI-CAMERA SURVEILLANCE SYSTEM<br>
+    <span style="color:var(--accent);font-size:8px;letter-spacing:2px">CLASSIFIED · LOCAL NETWORK ONLY</span>
+  </div>
+  <div class="header-right">
+    <div class="rec-dot"></div>
+    <div class="time-display" id="clock">00:00:00</div>
+  </div>
+</header>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- LEFT: Camera Status Cards + IP Config -->
+  <div class="side-panel" id="leftPanel">
+    <div class="panel-title">// CAMERA STATUS</div>
+
+    <div class="cam-card" id="card-front" data-cam="front">
+      <div class="cam-name">◈ FRONT CAMERA</div>
+      <div class="cam-stat"><span class="lbl"><span class="status-dot" id="dot-front"></span>STATUS</span><span class="val" id="stat-front">OFFLINE</span></div>
+      <div class="cam-stat"><span class="lbl">FPS</span><span class="val" id="fps-front">—</span></div>
+      <div class="cam-stat"><span class="lbl">FRAMES</span><span class="val" id="frames-front">—</span></div>
+      <div class="fps-bar"><div class="fps-bar-fill" id="bar-front"></div></div>
+      <div class="ip-input-group" style="margin-top:10px">
+        <label>STREAM URL</label>
+        <input id="url-front" type="text" value="http://192.168.43.101:8080/video" placeholder="http://IP:8080/video"/>
+        <button class="ip-btn" onclick="updateURL('front')">◈ APPLY</button>
+      </div>
+    </div>
+
+    <div class="cam-card" id="card-back" data-cam="back">
+      <div class="cam-name">◈ BACK CAMERA</div>
+      <div class="cam-stat"><span class="lbl"><span class="status-dot" id="dot-back"></span>STATUS</span><span class="val" id="stat-back">OFFLINE</span></div>
+      <div class="cam-stat"><span class="lbl">FPS</span><span class="val" id="fps-back">—</span></div>
+      <div class="cam-stat"><span class="lbl">FRAMES</span><span class="val" id="frames-back">—</span></div>
+      <div class="fps-bar"><div class="fps-bar-fill" id="bar-back"></div></div>
+      <div class="ip-input-group" style="margin-top:10px">
+        <label>STREAM URL</label>
+        <input id="url-back" type="text" value="http://192.168.43.102:8080/video" placeholder="http://IP:8080/video"/>
+        <button class="ip-btn" onclick="updateURL('back')">◈ APPLY</button>
+      </div>
+    </div>
+
+    <div class="cam-card" id="card-left" data-cam="left">
+      <div class="cam-name">◈ LEFT CAMERA</div>
+      <div class="cam-stat"><span class="lbl"><span class="status-dot" id="dot-left"></span>STATUS</span><span class="val" id="stat-left">OFFLINE</span></div>
+      <div class="cam-stat"><span class="lbl">FPS</span><span class="val" id="fps-left">—</span></div>
+      <div class="cam-stat"><span class="lbl">FRAMES</span><span class="val" id="frames-left">—</span></div>
+      <div class="fps-bar"><div class="fps-bar-fill" id="bar-left"></div></div>
+      <div class="ip-input-group" style="margin-top:10px">
+        <label>STREAM URL</label>
+        <input id="url-left" type="text" value="http://192.168.43.103:8080/video" placeholder="http://IP:8080/video"/>
+        <button class="ip-btn" onclick="updateURL('left')">◈ APPLY</button>
+      </div>
+    </div>
+
+    <div class="cam-card" id="card-right" data-cam="right">
+      <div class="cam-name">◈ RIGHT CAMERA</div>
+      <div class="cam-stat"><span class="lbl"><span class="status-dot" id="dot-right"></span>STATUS</span><span class="val" id="stat-right">OFFLINE</span></div>
+      <div class="cam-stat"><span class="lbl">FPS</span><span class="val" id="fps-right">—</span></div>
+      <div class="cam-stat"><span class="lbl">FRAMES</span><span class="val" id="frames-right">—</span></div>
+      <div class="fps-bar"><div class="fps-bar-fill" id="bar-right"></div></div>
+      <div class="ip-input-group" style="margin-top:10px">
+        <label>STREAM URL</label>
+        <input id="url-right" type="text" value="http://192.168.43.104:8080/video" placeholder="http://IP:8080/video"/>
+        <button class="ip-btn" onclick="updateURL('right')">◈ APPLY</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- CENTER: 2×2 Camera Grid -->
+  <div class="cam-grid">
+
+    <div class="cam-cell" data-cam="front">
+      <img id="img-front" src="http://localhost:5050/stream/front" alt="front" onerror="onImgErr('front')" onload="onImgLoad('front')"/>
+      <div class="cam-hud"></div>
+      <div class="cam-label">FRONT</div>
+      <div class="cam-fps-badge" id="badge-front">— fps</div>
+      <div class="cam-offline-overlay" id="overlay-front">
+        <div class="off-icon">📷</div>
+        <div class="off-text">CONNECTING…</div>
+        <div class="connecting-anim"><div class="ring"></div></div>
+      </div>
+    </div>
+
+    <div class="cam-cell" data-cam="back">
+      <img id="img-back" src="http://localhost:5050/stream/back" alt="back" onerror="onImgErr('back')" onload="onImgLoad('back')"/>
+      <div class="cam-hud"></div>
+      <div class="cam-label">BACK</div>
+      <div class="cam-fps-badge" id="badge-back">— fps</div>
+      <div class="cam-offline-overlay" id="overlay-back">
+        <div class="off-icon">📷</div>
+        <div class="off-text">CONNECTING…</div>
+        <div class="connecting-anim"><div class="ring"></div></div>
+      </div>
+    </div>
+
+    <div class="cam-cell" data-cam="left">
+      <img id="img-left" src="http://localhost:5050/stream/left" alt="left" onerror="onImgErr('left')" onload="onImgLoad('left')"/>
+      <div class="cam-hud"></div>
+      <div class="cam-label">LEFT</div>
+      <div class="cam-fps-badge" id="badge-left">— fps</div>
+      <div class="cam-offline-overlay" id="overlay-left">
+        <div class="off-icon">📷</div>
+        <div class="off-text">CONNECTING…</div>
+        <div class="connecting-anim"><div class="ring"></div></div>
+      </div>
+    </div>
+
+    <div class="cam-cell" data-cam="right">
+      <img id="img-right" src="http://localhost:5050/stream/right" alt="right" onerror="onImgErr('right')" onload="onImgLoad('right')"/>
+      <div class="cam-hud"></div>
+      <div class="cam-label">RIGHT</div>
+      <div class="cam-fps-badge" id="badge-right">— fps</div>
+      <div class="cam-offline-overlay" id="overlay-right">
+        <div class="off-icon">📷</div>
+        <div class="off-text">CONNECTING…</div>
+        <div class="connecting-anim"><div class="ring"></div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: System Metrics + Logs -->
+  <div class="side-panel right">
+    <div class="panel-title">// SYSTEM</div>
+
+    <div class="sys-metric">
+      <div class="metric-label">ACTIVE FEEDS</div>
+      <div class="metric-val" id="activeCount">0 / 4</div>
+      <div class="metric-sub">cameras online</div>
+    </div>
+
+    <div class="sys-metric">
+      <div class="metric-label">BACKEND</div>
+      <div class="metric-val" style="font-size:12px" id="backendStatus">CHECKING…</div>
+      <div class="metric-sub">localhost:5050</div>
+    </div>
+
+    <div class="sys-metric">
+      <div class="metric-label">TOTAL FRAMES</div>
+      <div class="metric-val" id="totalFrames">0</div>
+      <div class="metric-sub">across all cameras</div>
+    </div>
+
+    <div class="panel-title" style="margin-top:4px">// EVENT LOG</div>
+    <div class="log-panel" id="logPanel"></div>
+
+    <button class="ip-btn" onclick="retryAll()" style="margin-top:8px">⟳ RECONNECT ALL</button>
+
+  </div>
+
+</div>
+
+<!-- BOTTOM BAR -->
+<div class="bottom-bar">
+  <div class="bottom-item"><div class="bi-dot"></div>BACKEND: localhost:5050</div>
+  <div class="bottom-item"><div class="bi-dot" style="background:var(--front-c)"></div>MJPEG RELAY</div>
+  <div class="bottom-item"><div class="bi-dot" style="background:var(--back-c)"></div>PYTHON + OPENCV</div>
+  <div style="flex:1"></div>
+  <div style="color:rgba(138,173,196,0.3);font-size:9px;letter-spacing:2px">PHANTOM SYSTEMS · MULTI-CAM OPS v1.0</div>
+</div>
+
+<script>
+// ── Config ──────────────────────────────────────────────
+const BACKEND    = "http://localhost:5050";
+const CAM_IDS    = ["front", "back", "left", "right"];
+const POLL_MS    = 2000;
+
+let camState = { front:false, back:false, left:false, right:false };
+let retryTimers = {};
+
+// ── Clock ────────────────────────────────────────────────
+function tick() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2,'0');
+  const m = String(now.getMinutes()).padStart(2,'0');
+  const s = String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('clock').textContent = `${h}:${m}:${s}`;
+}
+setInterval(tick, 1000); tick();
+
+// ── Log ──────────────────────────────────────────────────
+function log(msg, type='info') {
+  const panel = document.getElementById('logPanel');
+  const now = new Date();
+  const ts = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  const el = document.createElement('div');
+  el.className = `log-entry ${type}`;
+  el.innerHTML = `<span class="ts">${ts}</span><span class="ev">${msg}</span>`;
+  panel.appendChild(el);
+  panel.scrollTop = panel.scrollHeight;
+  // keep max 60 entries
+  while (panel.children.length > 60) panel.removeChild(panel.firstChild);
+}
+
+// ── Image handlers ───────────────────────────────────────
+function onImgLoad(cam) {
+  if (!camState[cam]) {
+    camState[cam] = true;
+    document.getElementById(`overlay-${cam}`).style.display = 'none';
+    log(`${cam.toUpperCase()} feed online`, 'ok');
+  }
+}
+
+function onImgErr(cam) {
+  if (camState[cam]) {
+    camState[cam] = false;
+    log(`${cam.toUpperCase()} feed lost`, 'err');
+  }
+  const ov = document.getElementById(`overlay-${cam}`);
+  ov.style.display = 'flex';
+  ov.innerHTML = `
+    <div class="off-icon">⚠</div>
+    <div class="off-text">NO SIGNAL</div>
+  `;
+  // Retry stream image
+  clearTimeout(retryTimers[cam]);
+  retryTimers[cam] = setTimeout(() => reloadStream(cam), 3000);
+}
+
+function reloadStream(cam) {
+  const img = document.getElementById(`img-${cam}`);
+  const ts  = Date.now();
+  img.src = `${BACKEND}/stream/${cam}?t=${ts}`;
+  const ov = document.getElementById(`overlay-${cam}`);
+  ov.style.display = 'flex';
+  ov.innerHTML = `
+    <div class="off-icon">📷</div>
+    <div class="off-text">RECONNECTING…</div>
+    <div class="connecting-anim"><div class="ring"></div></div>
+  `;
+}
+
+function retryAll() {
+  CAM_IDS.forEach(cam => {
+    camState[cam] = false;
+    reloadStream(cam);
+  });
+  log('Manual reconnect triggered', 'info');
+}
+
+// ── Status polling ───────────────────────────────────────
+async function pollStatus() {
+  try {
+    const res = await fetch(`${BACKEND}/status`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    document.getElementById('backendStatus').textContent = '● ONLINE';
+    document.getElementById('backendStatus').style.color = '#00ff88';
+
+    let active = 0;
+    let totalF  = 0;
+
+    CAM_IDS.forEach(cam => {
+      const d = data[cam];
+      if (!d) return;
+
+      const alive  = d.alive;
+      const fps    = d.fps;
+      const frames = d.total_frames;
+
+      if (alive) active++;
+      totalF += frames || 0;
+
+      // Side card
+      const dot  = document.getElementById(`dot-${cam}`);
+      const stat = document.getElementById(`stat-${cam}`);
+      const fpsEl = document.getElementById(`fps-${cam}`);
+      const frEl  = document.getElementById(`frames-${cam}`);
+      const bar   = document.getElementById(`bar-${cam}`);
+      const card  = document.getElementById(`card-${cam}`);
+      const badge = document.getElementById(`badge-${cam}`);
+
+      dot.className = 'status-dot' + (alive ? ' alive' : '');
+      stat.textContent = alive ? 'LIVE' : (d.connected ? 'BUFFERING' : 'OFFLINE');
+      fpsEl.textContent = fps ? `${fps} fps` : '—';
+      frEl.textContent  = frames ? frames.toLocaleString() : '—';
+      bar.style.width   = Math.min(fps / 30 * 100, 100) + '%';
+      card.className    = `cam-card ${alive ? 'alive' : 'dead'}`;
+      badge.textContent = fps ? `${fps} fps` : '— fps';
+    });
+
+    document.getElementById('activeCount').textContent = `${active} / 4`;
+    document.getElementById('totalFrames').textContent = totalF.toLocaleString();
+
+  } catch(e) {
+    document.getElementById('backendStatus').textContent = '● OFFLINE';
+    document.getElementById('backendStatus').style.color = 'var(--danger)';
+  }
+}
+
+// ── URL Update ───────────────────────────────────────────
+async function updateURL(cam) {
+  const url = document.getElementById(`url-${cam}`).value.trim();
+  if (!url) return;
+  try {
+    const res = await fetch(`${BACKEND}/config/url/${cam}`, {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ url })
+    });
+    if (res.ok) {
+      log(`${cam.toUpperCase()} URL updated → ${url}`, 'ok');
+      setTimeout(() => reloadStream(cam), 1000);
+    } else {
+      log(`URL update failed for ${cam}`, 'err');
+    }
+  } catch(e) {
+    log(`Cannot reach backend`, 'err');
+  }
+}
+
+// ── Start ────────────────────────────────────────────────
+log('PHANTOM OPS system initializing…', 'info');
+log('Waiting for backend on localhost:5050', 'info');
+pollStatus();
+setInterval(pollStatus, POLL_MS);
+
+// Load all streams
+CAM_IDS.forEach(cam => reloadStream(cam));
+</script>
+</body>
+</html>
